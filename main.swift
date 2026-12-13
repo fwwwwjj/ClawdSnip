@@ -4,15 +4,19 @@
 //  · 悬停：Clawd 小跳一下、扭扭脚、红着脸露出害羞的表情，并朝屏幕上有空间的一侧弹出像素风菜单
 //  · 省电：只在走路/吃东西时按 tickHz 刷新；发呆只在下次眨眼时醒，睡觉时一直不醒；
 //          锁屏、显示器睡眠、截图时完全停；低电量模式下只发呆和打盹
-//  · 单击 Clawd：直接框选截图（Claude 自动隐藏 → 框选 → 回到 Claude 并粘贴进输入框）
+//  · 单击 Clawd：直接框选截图，复制到剪贴板（⌘V 粘贴到任何地方）
+//  · 菜单 → 开始录屏：录主显示器全屏，存到 ~/Movies；录制中 Clawd 头顶亮红点，菜单里停止
 //  · 拖动 Clawd：移动位置（会记住）
+//
+//  · 菜单 → 打开对话框：像素风的悬浮对话窗口（代码在 chat.swift）
 //
 // 想加新功能？只改下面的 buildMenu() —— 往数组里加一个 MenuItem 即可。
 // 想调散步范围 / 动画帧率？改 walkSlack / tickHz。
 
 import Cocoa
-import ApplicationServices
 import CoreGraphics
+import ScreenCaptureKit
+import AVFoundation
 
 // MARK: - 菜单（在这里添加新功能）
 
@@ -21,16 +25,16 @@ func buildMenu() -> [MenuItem] {
     [
         MenuItem(title: "框选截图", icon: Icons.region) { $0.capture(.region) },
         MenuItem(title: "窗口截图", icon: Icons.window) { $0.capture(.window) },
-        MenuItem.toggle(title: "自动粘贴", icon: Icons.paste,
-                        isOn: { Prefs.autoPaste }, flip: { Prefs.autoPaste.toggle() }),
+        MenuItem(title: ScreenRecorder.shared.isRecording ? "停止录屏" : "开始录屏",
+                 icon: ScreenRecorder.shared.isRecording ? Icons.stopRec : Icons.record) { $0.toggleRecording() },
+        MenuItem(title: "打开对话框", icon: Icons.chat) { _ in ChatController.shared.show() }, // 见 chat.swift
         .separator,
-        MenuItem(title: "退出", icon: Icons.quit) { _ in NSApp.terminate(nil) },
+        MenuItem(title: "退出", icon: Icons.quit) { $0.quit() },
     ]
 }
 
 // MARK: - 常量与偏好
 
-let claudeBundleID = "com.anthropic.claudefordesktop"
 let idleAlpha: CGFloat = 0.85
 
 let clawdUnit: CGFloat = 2     // 一个像素格 2pt（Retina 上正好 4 个物理像素），和 Claude 桌面版里的 Clawd 差不多大
@@ -48,6 +52,7 @@ enum Palette {
     static let border = NSColor(srgbRed: 0.27, green: 0.26, blue: 0.245, alpha: 1)
     static let text = NSColor(srgbRed: 0.92, green: 0.905, blue: 0.87, alpha: 1)
     static let dim = NSColor(srgbRed: 0.52, green: 0.50, blue: 0.47, alpha: 1)
+    static let record = NSColor(srgbRed: 224 / 255, green: 49 / 255, blue: 49 / 255, alpha: 1) // 录屏红
     static let ink = NSColor(srgbRed: 0.10, green: 0.09, blue: 0.08, alpha: 1)
     static let font = NSFont.monospacedSystemFont(ofSize: 11, weight: .medium)
 
@@ -56,19 +61,16 @@ enum Palette {
     }
 }
 
-enum Prefs {
-    static var autoPaste: Bool {
-        get { UserDefaults.standard.object(forKey: "autoPaste") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "autoPaste") }
-    }
-}
+enum Prefs {} // chat.swift 里 extension Prefs 存对话框位置
 
 // MARK: - 像素小物件
 
 enum Icons { // 菜单图标 7×7
     static let region = ["###.###", "#.....#", "#.....#", ".......", "#.....#", "#.....#", "###.###"]
     static let window = ["#######", "#######", "#.....#", "#.....#", "#.....#", "#.....#", "#######"]
-    static let paste = ["..###..", "#######", "#.....#", "#.###.#", "#.....#", "#.##..#", "#######"]
+    static let record = ["..###..", ".#####.", "#######", "#######", "#######", ".#####.", "..###.."] // 像素圆点
+    static let stopRec = [".......", ".#####.", ".#####.", ".#####.", ".#####.", ".#####.", "......."] // 像素方块
+    static let chat = [".#####.", "#.....#", "#.#.#.#", "#.....#", ".#####.", ".##....", ".#....."]
     static let quit = ["#.....#", ".#...#.", "..#.#..", "...#...", "..#.#..", ".#...#.", "#.....#"]
 }
 
@@ -491,6 +493,7 @@ final class StageView: NSView {
             if scene.offset != oldValue.offset { updateTrackingAreas() }
         }
     }
+    var recording = false { didSet { if recording != oldValue { needsDisplay = true } } }
     var onClick: (() -> Void)?
     var onDragStart: (() -> Void)?
     var onDragEnd: (() -> Void)?
@@ -554,6 +557,12 @@ final class StageView: NSView {
         let base = baseArtRect
         let art = base.offsetBy(dx: s.lean * CGFloat(s.meal?.side ?? 0), dy: -s.hop)
         drawClawd(at: art.origin, unit: clawdUnit, pose: s.pose, body: Palette.accent, eye: Palette.ink)
+        if recording { // 录制中：头顶右上角像素红点（带深色描边，任何背景都看得清）
+            let d = NSRect(x: art.maxX - 3 * clawdUnit, y: art.minY - clawdUnit, width: 3 * clawdUnit, height: 3 * clawdUnit)
+            Palette.ink.setFill(); px(d.insetBy(dx: -1, dy: -1))
+            Palette.record.setFill(); px(d)
+            Palette.text.setFill(); px(NSRect(x: d.minX + clawdUnit, y: d.minY + clawdUnit, width: clawdUnit, height: clawdUnit))
+        }
 
         if let meal = s.meal {
             var rows = meal.food.rows
@@ -699,7 +708,6 @@ final class Controller: NSObject, NSApplicationDelegate {
     private var paused = false
     private var hoverGen = 0, collapseGen = 0, menuGen = 0, toastGen = 0
     private var busy = false
-    private var askedAccessibility = false
     private var askedScreenRecording = false
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -719,6 +727,8 @@ final class Controller: NSObject, NSApplicationDelegate {
         stage.onDragStart = { [weak self] in self?.collapse(animated: false) }
         stage.onDragEnd = { [weak self] in self?.saveOrigin(); self?.checkHover() }
         stage.onPointer = { [weak self] in self?.checkHover() }
+        ScreenRecorder.shared.onStateChange = { [weak self] on in self?.stage.recording = on }
+        ScreenRecorder.shared.onToast = { [weak self] text in self?.toast(text, seconds: 2.4) }
         panel.contentView = stage
         panel.alphaValue = idleAlpha
         panel.orderFrontRegardless()
@@ -1001,10 +1011,7 @@ final class Controller: NSObject, NSApplicationDelegate {
         tickTimer = nil
         toastPanel?.orderOut(nil)
 
-        let claude = NSRunningApplication.runningApplications(withBundleIdentifier: claudeBundleID).first
-        let claudeWasFront = claude?.isActive ?? false
-        claude?.hide() // Claude 退到最底层（隐藏）
-        panel.orderOut(nil) // 自己也别出现在截图里
+        panel.orderOut(nil) // 自己别出现在截图里
 
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("ClawdSnip", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
@@ -1019,85 +1026,151 @@ final class Controller: NSObject, NSApplicationDelegate {
                 proc.arguments = args
                 do { try proc.run(); proc.waitUntilExit() } catch {}
                 DispatchQueue.main.async {
-                    self?.finishCapture(file: file, claude: claude, claudeWasFront: claudeWasFront)
+                    self?.finishCapture(file: file)
                 }
             }
         }
     }
 
-    private func finishCapture(file: URL, claude: NSRunningApplication?, claudeWasFront: Bool) {
+    private func finishCapture(file: URL) {
         busy = false
         panel.alphaValue = idleAlpha
         panel.orderFrontRegardless()
         wakeLife()
         checkHover()
 
-        guard let data = try? Data(contentsOf: file), !data.isEmpty else {
-            // 按了 Esc 取消：把 Claude 恢复原样
-            if let claude {
-                claude.unhide()
-                if claudeWasFront { bringToFront(claude) }
-            }
-            return
-        }
-
+        guard let data = try? Data(contentsOf: file), !data.isEmpty else { return } // 按了 Esc 取消
         let pb = NSPasteboard.general
         pb.declareTypes([.png, .tiff], owner: nil)
         pb.setData(data, forType: .png)
         if let tiff = NSImage(data: data)?.tiffRepresentation { pb.setData(tiff, forType: .tiff) }
-
-        guard let claude, !claude.isTerminated else { toast("已复制到剪贴板"); return }
-        claude.unhide()
-        bringToFront(claude)
-
-        guard Prefs.autoPaste else { toast("已复制 · ⌘V 粘贴"); return }
-        guard AXIsProcessTrusted() else {
-            if !askedAccessibility {
-                askedAccessibility = true
-                _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
-            }
-            toast("已复制 · ⌘V 粘贴", seconds: 2.4)
-            return
-        }
-        pasteWhenFront(claude, tries: 0)
+        toast("已复制到剪贴板 · ⌘V 粘贴")
     }
 
-    private func bringToFront(_ app: NSRunningApplication) {
-        if let url = app.bundleURL {
-            let cfg = NSWorkspace.OpenConfiguration()
-            cfg.activates = true
-            cfg.addsToRecentItems = false
-            NSWorkspace.shared.openApplication(at: url, configuration: cfg)
-        } else {
-            app.activate(options: [])
-        }
+    // MARK: 录屏
+
+    func toggleRecording() {
+        guard ensureScreenRecording() else { return }
+        Task { await ScreenRecorder.shared.toggle() }
     }
 
-    private func pasteWhenFront(_ app: NSRunningApplication, tries: Int) {
-        if app.isActive {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) { [weak self] in
-                postCommandV()
-                self?.toast("已粘贴到 Claude", seconds: 1.4)
-            }
-        } else if tries < 15 {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
-                self?.pasteWhenFront(app, tries: tries + 1)
-            }
-        } else {
-            toast("已复制 · ⌘V 粘贴")
-        }
+    func quit() {
+        guard ScreenRecorder.shared.isRecording else { NSApp.terminate(nil); return }
+        Task { await ScreenRecorder.shared.stop(); NSApp.terminate(nil) } // 先把视频写完再退
     }
 }
 
-func postCommandV() {
-    let src = CGEventSource(stateID: .combinedSessionState)
-    let v: CGKeyCode = 9
-    let down = CGEvent(keyboardEventSource: src, virtualKey: v, keyDown: true)
-    let up = CGEvent(keyboardEventSource: src, virtualKey: v, keyDown: false)
-    down?.flags = .maskCommand
-    up?.flags = .maskCommand
-    down?.post(tap: .cghidEventTap)
-    up?.post(tap: .cghidEventTap)
+// MARK: - 录屏（ScreenCaptureKit 录主显示器 → H.264 MP4 存 ~/Movies）
+
+final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
+    static let shared = ScreenRecorder()
+    private(set) var isRecording = false // 只在主线程读写
+    var onStateChange: ((Bool) -> Void)?
+    var onToast: ((String) -> Void)?
+
+    private var stream: SCStream?
+    private var writer: AVAssetWriter?
+    private var input: AVAssetWriterInput?
+    private var adaptor: AVAssetWriterInputPixelBufferAdaptor?
+    private var outputURL: URL?
+    private var started = false // writer 是否已 startSession（只在 sampleQueue 上读写）
+    private let sampleQueue = DispatchQueue(label: "ClawdSnip.recorder")
+
+    @MainActor
+    func toggle() async { isRecording ? await stop() : await start() }
+
+    @MainActor
+    private func start() async {
+        guard !isRecording else { return }
+        do {
+            let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+            guard let display = content.displays.first(where: { $0.displayID == CGMainDisplayID() }) ?? content.displays.first
+            else { onToast?("录屏失败 · 没找到显示器"); return }
+            let scale = NSScreen.main?.backingScaleFactor ?? 2
+            let w = Int(CGFloat(display.width) * scale) / 2 * 2 // H.264 要偶数尺寸
+            let h = Int(CGFloat(display.height) * scale) / 2 * 2
+
+            let movies = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Movies", isDirectory: true)
+            try FileManager.default.createDirectory(at: movies, withIntermediateDirectories: true)
+            let fmt = DateFormatter(); fmt.dateFormat = "yyyyMMdd-HHmmss"
+            let url = movies.appendingPathComponent("ClawdSnip-\(fmt.string(from: Date())).mp4")
+            let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
+            let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
+                AVVideoCodecKey: AVVideoCodecType.h264,
+                AVVideoWidthKey: w, AVVideoHeightKey: h,
+                AVVideoCompressionPropertiesKey: [AVVideoAverageBitRateKey: max(2_000_000, w * h * 3),
+                                                  AVVideoMaxKeyFrameIntervalKey: 60],
+            ])
+            input.expectsMediaDataInRealTime = true
+            let adaptor = AVAssetWriterInputPixelBufferAdaptor(assetWriterInput: input, sourcePixelBufferAttributes: [
+                kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA,
+                kCVPixelBufferWidthKey as String: w, kCVPixelBufferHeightKey as String: h,
+            ])
+            guard writer.canAdd(input) else { onToast?("录屏失败 · 编码器不可用"); return }
+            writer.add(input)
+
+            let cfg = SCStreamConfiguration()
+            cfg.width = w; cfg.height = h
+            cfg.minimumFrameInterval = CMTime(value: 1, timescale: 30)
+            cfg.pixelFormat = kCVPixelFormatType_32BGRA
+            cfg.showsCursor = true
+            cfg.queueDepth = 5
+            // 不排除任何窗口：Clawd 本体也入镜，正好当演示
+            let stream = SCStream(filter: SCContentFilter(display: display, excludingWindows: []),
+                                  configuration: cfg, delegate: self)
+            try stream.addStreamOutput(self, type: .screen, sampleHandlerQueue: sampleQueue)
+            self.writer = writer; self.input = input; self.adaptor = adaptor
+            self.outputURL = url; self.stream = stream; started = false
+            try await stream.startCapture()
+            isRecording = true
+            onStateChange?(true)
+            onToast?("开始录屏 · 菜单里停止")
+        } catch {
+            cleanup()
+            onToast?("录屏失败 · 检查录屏权限")
+        }
+    }
+
+    @MainActor
+    func stop() async {
+        guard isRecording, let stream else { return }
+        isRecording = false
+        onStateChange?(false)
+        try? await stream.stopCapture()
+        sampleQueue.sync { if started { input?.markAsFinished() } }
+        if let writer, started { await writer.finishWriting() }
+        let name = outputURL?.lastPathComponent ?? ""
+        let saved = started && !name.isEmpty
+        cleanup()
+        onToast?(saved ? "已保存到 Movies/\(name)" : "录屏已停止")
+    }
+
+    private func cleanup() {
+        stream = nil; writer = nil; input = nil; adaptor = nil; outputURL = nil; started = false
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard type == .screen, sampleBuffer.isValid,
+              let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
+              let statusRaw = attachments.first?[.status] as? NSNumber,
+              SCFrameStatus(rawValue: statusRaw.intValue) == .complete,
+              let pixelBuffer = CMSampleBufferGetImageBuffer(sampleBuffer),
+              let writer, let input, let adaptor else { return }
+        let pts = CMSampleBufferGetPresentationTimeStamp(sampleBuffer)
+        if !started {
+            guard writer.startWriting() else { return }
+            writer.startSession(atSourceTime: pts)
+            started = true
+        }
+        if input.isReadyForMoreMediaData { adaptor.append(pixelBuffer, withPresentationTime: pts) }
+    }
+
+    func stream(_ stream: SCStream, didStopWithError error: Error) {
+        Task { @MainActor in
+            guard self.isRecording else { return }
+            await self.stop()
+        }
+    }
 }
 
 // MARK: - 离屏渲染（打包图标 / 预览用）
