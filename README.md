@@ -1,5 +1,16 @@
 # ClawdSnip
 
+ClawdSnip — a tiny pixel Clawd that lives in the corner of your Mac screen. Click it to snip a screenshot; it steps aside, lets you select, then pastes the shot straight into the Claude desktop app's input box. No Claude running? It just copies to your clipboard.
+
+- One-click region screenshot from a pixel pet
+- Auto-paste into Claude desktop, clipboard fallback
+- Menu-bar controls and hotkey
+- Unofficial personal tool, not affiliated with Anthropic
+
+  Install: clone this repo and run ./build.sh (needs macOS + Xcode command line tools), then grant Screen Recording and Accessibility permissions.
+
+  ---
+  
 一只住在屏幕角落的像素 Clawd，顺手帮你截图，并把截图粘贴进 Claude 桌面版的输入框。
 
 ![ClawdSnip 预览：Clawd 的各种状态和悬停菜单](docs/preview.png)
