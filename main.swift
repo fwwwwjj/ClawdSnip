@@ -1091,7 +1091,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
             let h = Int(CGFloat(display.height) * scale) / 2 * 2
 
             let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
-            try FileManager.default.createDirectory(at: movies, withIntermediateDirectories: true)
+            try FileManager.default.createDirectory(at: desktop, withIntermediateDirectories: true)
             let fmt = DateFormatter(); fmt.dateFormat = "yyyyMMdd-HHmmss"
             let url = desktop.appendingPathComponent("ClawdSnip-\(fmt.string(from: Date())).mp4")
             let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
