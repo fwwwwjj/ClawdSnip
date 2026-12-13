@@ -10,7 +10,7 @@ BIN="$APP/Contents/MacOS/ClawdSnip"
 mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 cp Info.plist "$APP/Contents/Info.plist"
 
-nice -n 10 swiftc -O -swift-version 5 -j1 -framework Cocoa -o "$BIN" main.swift
+nice -n 10 swiftc -O -swift-version 5 -j1 -framework Cocoa -o "$BIN" main.swift chat.swift
 
 # 像素 Clawd 应用图标
 ICONSET="$STAGE/AppIcon.iconset"

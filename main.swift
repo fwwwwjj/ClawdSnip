@@ -5,7 +5,7 @@
 //  · 省电：只在走路/吃东西时按 tickHz 刷新；发呆只在下次眨眼时醒，睡觉时一直不醒；
 //          锁屏、显示器睡眠、截图时完全停；低电量模式下只发呆和打盹
 //  · 单击 Clawd：直接框选截图，复制到剪贴板（⌘V 粘贴到任何地方）
-//  · 菜单 → 开始录屏：录主显示器全屏，存到 ~/Movies；录制中 Clawd 头顶亮红点，菜单里停止
+//  · 菜单 → 开始录屏：录主显示器全屏，存到 ~/Desktop；录制中 Clawd 头顶亮红点，菜单里停止
 //  · 拖动 Clawd：移动位置（会记住）
 //
 //  · 菜单 → 打开对话框：像素风的悬浮对话窗口（代码在 chat.swift）
@@ -1060,7 +1060,7 @@ final class Controller: NSObject, NSApplicationDelegate {
     }
 }
 
-// MARK: - 录屏（ScreenCaptureKit 录主显示器 → H.264 MP4 存 ~/Movies）
+// MARK: - 录屏（ScreenCaptureKit 录主显示器 → H.264 MP4 存 ~/Desktop）
 
 final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @unchecked Sendable {
     static let shared = ScreenRecorder()
@@ -1090,10 +1090,10 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
             let w = Int(CGFloat(display.width) * scale) / 2 * 2 // H.264 要偶数尺寸
             let h = Int(CGFloat(display.height) * scale) / 2 * 2
 
-            let movies = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Movies", isDirectory: true)
+            let desktop = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("Desktop", isDirectory: true)
             try FileManager.default.createDirectory(at: movies, withIntermediateDirectories: true)
             let fmt = DateFormatter(); fmt.dateFormat = "yyyyMMdd-HHmmss"
-            let url = movies.appendingPathComponent("ClawdSnip-\(fmt.string(from: Date())).mp4")
+            let url = desktop.appendingPathComponent("ClawdSnip-\(fmt.string(from: Date())).mp4")
             let writer = try AVAssetWriter(outputURL: url, fileType: .mp4)
             let input = AVAssetWriterInput(mediaType: .video, outputSettings: [
                 AVVideoCodecKey: AVVideoCodecType.h264,
@@ -1142,7 +1142,7 @@ final class ScreenRecorder: NSObject, SCStreamOutput, SCStreamDelegate, @uncheck
         let name = outputURL?.lastPathComponent ?? ""
         let saved = started && !name.isEmpty
         cleanup()
-        onToast?(saved ? "已保存到 Movies/\(name)" : "录屏已停止")
+        onToast?(saved ? "已保存到 Desktop/\(name)" : "录屏已停止")
     }
 
     private func cleanup() {
