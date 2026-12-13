@@ -10,6 +10,8 @@ ClawdSnip — a tiny pixel Clawd that lives in the corner of your Mac screen. Cl
 
 Install: clone this repo and run ./build.sh (needs macOS + Xcode command line tools), then grant Screen Recording permission.
 
+**Download:** [ClawdSnip v1.0.0 (.zip)](https://github.com/fwwwwjj/ClawdSnip/releases/tag/v1.0.0) — unzip, move to Applications, right-click Open first time.
+
 ![demo](demo.gif)
 
 ---
