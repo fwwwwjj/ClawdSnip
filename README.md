@@ -1,17 +1,17 @@
 # ClawdSnip
 
-ClawdSnip — a tiny pixel Clawd that lives in the corner of your Mac screen. Click it to snip a screenshot; it steps aside, lets you select, then pastes the shot straight into the Claude desktop app's input box. No Claude running? It just copies to your clipboard.
+ClawdSnip — a tiny pixel Clawd that lives in the corner of your Mac screen. Click it to snip a screenshot; it copies straight to your clipboard, paste it anywhere. Need video? Start a screen recording from its pixel menu.
 
-- One-click region screenshot from a pixel pet
-- Auto-paste into Claude desktop, clipboard fallback
-- Menu-bar controls and hotkey
+- One-click region screenshot from a pixel pet, copied to clipboard
+- Built-in screen recording (ScreenCaptureKit, saves MP4 to ~/Movies, red pixel dot while recording)
+- Pixel menu on hover, draggable, remembers its spot
 - Unofficial personal tool, not affiliated with Anthropic
 
-  Install: clone this repo and run ./build.sh (needs macOS + Xcode command line tools), then grant Screen Recording and Accessibility permissions.
+Install: clone this repo and run ./build.sh (needs macOS + Xcode command line tools), then grant Screen Recording permission.
 
-  ---
-  
-一只住在屏幕角落的像素 Clawd，顺手帮你截图，并把截图粘贴进 Claude 桌面版的输入框。
+---
+
+一只住在屏幕角落的像素 Clawd，顺手帮你截图到剪贴板，还能录屏。
 
 ![ClawdSnip 预览：Clawd 的各种状态和悬停菜单](docs/preview.png)
 
@@ -21,8 +21,8 @@ ClawdSnip — a tiny pixel Clawd that lives in the corner of your Mac screen. Cl
 
 - **常驻最前的小悬浮窗**：Clawd 会自己散步、吃点心、东张西望、打盹；透明的地方点击会穿透，不挡字
 - **悬停展开菜单**：鼠标移上去，Clawd 害羞地跳一下，弹出像素风菜单
-- **一键截图**：单击 Clawd 直接框选截图
-- **自动粘贴到 Claude**：Claude 窗口自动让开 → 框选 → 回到 Claude 并自动 ⌘V 粘贴进输入框；没开 Claude 时只复制到剪贴板
+- **一键截图**：单击 Clawd 直接框选截图，复制到剪贴板，⌘V 粘贴到任何地方
+- **录屏**：菜单 → 开始录屏，录主显示器全屏，存到 ~/Movies；录制中 Clawd 头顶亮红点，菜单里停止
 - **可拖动**：拖动 Clawd 换位置，会记住
 - **省电**：大部分时间不刷新画面；锁屏、显示器睡眠、截图时完全停；低电量模式下只发呆和打盹
 
@@ -30,7 +30,6 @@ ClawdSnip — a tiny pixel Clawd that lives in the corner of your Mac screen. Cl
 
 - macOS（Apple 芯片和 Intel 都可以）
 - Xcode 命令行工具（提供 Swift 编译器，**不需要**安装完整的 Xcode）
-- 自动粘贴功能配合 [Claude 桌面版](https://claude.ai/download) 使用；不装 Claude 也能截图到剪贴板
 
 ## 安装
 
@@ -71,12 +70,9 @@ Clawd 会出现在屏幕右侧，并提示"Clawd 就位 · 悬停展开"。
 
 | 权限 | 用来做什么 | 在哪里开 |
 | --- | --- | --- |
-| 屏幕录制 | 截图 | 系统设置 → 隐私与安全性 → 屏幕与系统录音 |
-| 辅助功能 | 截完图自动按 ⌘V 粘贴 | 系统设置 → 隐私与安全性 → 辅助功能 |
+| 屏幕录制 | 截图和录屏 | 系统设置 → 隐私与安全性 → 屏幕与系统录音 |
 
 系统会在需要时弹窗询问，按提示打开即可。打开屏幕录制权限后如果仍然截不到其他窗口的内容，退出 ClawdSnip 再重新打开一次。
-
-不想给辅助功能权限也没关系：截图照样会复制到剪贴板，自己按 ⌘V 粘贴就行。
 
 > 建议在第一次 `./build.sh` 之前先运行一次 `./setup-signing.sh`：它会生成一个只在本机用的固定签名（放在单独的钥匙串文件里，不碰登录钥匙串），以后重新编译，系统授权也不会失效。不运行的话会用临时签名，每次重新编译后系统都可能要求重新授权。如果权限列表里还留着旧的 ClawdSnip，先选中它点"−"删掉，再重新打开应用授权。
 
@@ -85,11 +81,11 @@ Clawd 会出现在屏幕右侧，并提示"Clawd 就位 · 悬停展开"。
 | 操作 | 效果 |
 | --- | --- |
 | 鼠标移到 Clawd 身上 | 弹出菜单 |
-| 单击 Clawd | 框选截图 |
+| 单击 Clawd | 框选截图，复制到剪贴板 |
 | 拖动 Clawd | 移动位置（会记住） |
-| 截图时按 Esc | 取消，Claude 恢复原样 |
+| 截图时按 Esc | 取消 |
 | 菜单 → 窗口截图 | 点选一个窗口截图 |
-| 菜单 → 自动粘贴 | 开关；关掉后只复制到剪贴板，不自动粘贴 |
+| 菜单 → 开始录屏 / 停止录屏 | 录主显示器全屏，存到 ~/Movies |
 | 菜单 → 退出 | 退出 ClawdSnip |
 
 ## 开机自动启动
@@ -118,7 +114,7 @@ rm -rf ~/Applications/ClawdSnip.app
 defaults delete local.fwj.ClawdSnip
 ```
 
-最后到系统设置的"屏幕与系统录音"和"辅助功能"列表里把 ClawdSnip 删掉。
+最后到系统设置的"屏幕与系统录音"列表里把 ClawdSnip 删掉。
 
 ## 自己动手改
 
